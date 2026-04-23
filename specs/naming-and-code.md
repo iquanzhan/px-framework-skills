@@ -1,0 +1,152 @@
+# 命名与代码规范
+
+> **所属**：px-framework 开发规范分卷（对应原 `SKILL.md` 第二章）
+> **加载时机**：Controller/Service/Entity 命名、对象转换、异常/事务/配置读取、枚举、选框架工具类
+> **相关分卷**：[项目结构](./project-structure.md) · [接口层](./web-layer.md) · [数据层](./data-layer.md) · [配置基础设施](./infrastructure.md) · [团队协作](./team-collaboration.md)
+> **组件详情**：框架工具类详见 [`../modules/px-common-core.md`](../modules/px-common-core.md)
+
+---
+
+## 2.1 方法命名规范
+
+| 层 | 操作 | 方法名 |
+| --- | --- | --- |
+| Controller | 分页查询 | `search` / `searchPage` |
+| Controller | 列表查询 | `list` |
+| Controller | 单条查询 | `detail` |
+| Controller | 新增 | `add` |
+| Controller | 修改 | `updateById` |
+| Controller | 删除 | `deleteById` / `batchDelete` |
+| Service | 分页查询 | `page` |
+| Service | 列表查询 | `listByXxx` / `list` |
+| Service | 单条查询 | `getOne` / `getByXxx` |
+| Service | 新增 | `add` |
+| Service | 修改 | `saveXxx` / `updateXxx` |
+| Service | 删除 | `deleteById` / `removeById` |
+
+## 2.2 对象命名规范
+
+| 类型 | 定义 | 示例 |
+| --- | --- | --- |
+| `entity` | 映射数据库实体，字段与表完全对应 | `XxxEntity` |
+| `bo` | 业务对象，跨层传递复合业务数据 | `XxxBO` |
+| `query` | 查询入参，参数 ≥ 3 个时使用 | `XxxQuery` |
+| `form` | 表单提交对象 | `XxxForm` |
+| `vo` | 视图层返回对象 | `XxxVo` |
+
+## 2.3 返回值规范
+
+- **有数据**：`Result<XxxVo>` 或 `Result<PageResult<XxxVo>>`
+- **无数据**：`Result<Boolean>` + `return Result.success(true);`
+- **Service 层操作方法返回 `void`**，有错误 `throw new GlobalException(...)`，禁止 `return boolean`
+
+## 2.4 异常处理规范
+
+- 统一使用 `throw new GlobalException(XxxCodeMsg.XXX)` 抛出业务异常
+- **不捕获 `GlobalException`**，由框架 `GlobalExceptionHandler` 统一处理
+- **尽量少用 try-catch**：业务错误直接抛 `GlobalException`，仅在需要对第三方库异常进行转换包装时才使用
+- 参数校验失败由 `GlobalExceptionHandler` 统一拦截，无需在接口内单独处理
+
+## 2.5 事务规范
+
+| 场景 | 注解 |
+| --- | --- |
+| 单服务多表操作 | `@Transactional(rollbackFor = Exception.class)` |
+| 跨微服务原子操作 | `@GlobalTransactional(rollbackFor = Exception.class)` |
+| 只读查询 | 不加事务 |
+
+- **禁止在 Controller 上加 `@Transactional`**
+- `@Transactional` 与 `@GlobalTransactional` 不可混用在同一方法上
+
+## 2.6 数据查询规范
+
+- **条件查询必须使用 `LambdaQueryWrapper`**，禁止字符串形式 `new QueryWrapper<>().eq("column", ...)`（无类型安全保障，重构时易出错）
+- **跨 Service 调用时禁止在调用方传递 `Wrapper`**；调用方必须调用被调用 Service 自己封装的查询方法
+
+```java
+// ❌ 错误：跨 Service 传递 Wrapper
+List<Dept> list = deptService.list(new LambdaQueryWrapper<Dept>().eq(Dept::getName, name));
+
+// ✅ 正确：被调用 Service 封装查询方法
+List<Dept> list = deptService.listByNameAndParentId(name, parentId);
+```
+
+## 2.7 对象转换规范（MapStruct）
+
+减少使用 `BeanUtil.copyProperties()`（无类型安全保障），推荐用 MapStruct：
+
+```java
+@Mapper(componentModel = "spring")
+public interface XxxConverter {
+    // 方法命名规范：源对象2目标对象
+    XxxVo entity2Vo(XxxEntity entity);
+    List<XxxVo> entityList2VoList(List<XxxEntity> list);
+
+    // 字段名不一致时用 @Mapping 映射
+    @Mapping(source = "srcField", target = "dstField")
+    XxxVo entityWithMap(XxxEntity entity);
+}
+
+// 使用：像普通 Bean 一样注入
+@Resource private XxxConverter xxxConverter;
+XxxVo vo = xxxConverter.entity2Vo(entity);
+```
+
+## 2.8 配置读取规范
+
+**禁止**在业务类中直接用 `@Value` 读取配置，**必须声明 `@ConfigurationProperties` 属性类**并设置合理默认值：
+
+```java
+@Data
+@ConfigurationProperties(prefix = "px.xxx")
+public class XxxProperties {
+    private String host = "localhost";
+    private Integer port = 8080;
+}
+```
+
+## 2.9 枚举规范
+
+**所有业务枚举必须实现 `BaseEnum<V>` 或 `BaseIntegerEnum`**（框架标准契约），不要各自造轮子定义 `getValue/getName`：
+
+```java
+import com.zdpx.pxframework.core.enums.BaseIntegerEnum;
+import com.baomidou.mybatisplus.annotation.EnumValue;
+
+public enum StatusEnum implements BaseIntegerEnum {
+
+    NORMAL(0, "正常"),
+    DISABLED(1, "禁用");
+
+    @EnumValue                  // MyBatis Plus 持久化此字段
+    private final Integer value;
+    private final String name;
+
+    StatusEnum(Integer value, String name) {
+        this.value = value;
+        this.name = name;
+    }
+
+    @Override public Integer getValue() { return value; }
+    @Override public String  getName()  { return name; }
+}
+```
+
+- 查找使用 `EnumUtil.ofValue(StatusEnum.class, 1)` 或 `EnumUtil.ofValueOrThrow(...)`
+- 数据库字段类型用 `TINYINT` 或 `INT`，MyBatis Plus 自动与 `@EnumValue` 字段对应
+- **禁止**在枚举内再写 `ofCode` / `fromInt` 这类查找方法，统一用 `EnumUtil`
+
+## 2.10 框架工具类选型
+
+下表为业务编码时**首选**的框架工具类，避免引入第三方等价库或重复造轮子。详细 API 见 [`../modules/px-common-core.md`](../modules/px-common-core.md)。
+
+| 场景 | 优先使用 | 替代等价（禁用） |
+| --- | --- | --- |
+| Bean/List 拷贝 | `PxBeanUtil.copyProperties` / `copyListProperties` | Spring `BeanUtils`、Apache `BeanUtils`（无类型安全） |
+| 获取客户端 IP | `IpUtil.getIpAddr(request)` | 手写读取 `X-Forwarded-For` |
+| 脱离上下文拿 Request/Response | `RequestUtil.getRequest()` / `getResponse()` | 手写 `RequestContextHolder` |
+| File/Stream ↔ MultipartFile | `MultipartUtil.file2MultipartFile` / `inputStream2MultipartFile` | 自行 new `MockMultipartFile` |
+| 脱离 DI 获取 Bean | `SpringContextHolderUtil.getBean(Xxx.class)` | 自行实现 `ApplicationContextAware` |
+| 本地 JSON 文件导出 | `ExportFileUtil.createJsonFile` | 手写 `File` + `FileWriter`（临时目录硬编码 `./temp/`） |
+
+> **对象转换优先级**：`MapStruct`（跨层转换） > `PxBeanUtil.copyProperties`（同结构快速拷贝） > 手写 getter/setter。
