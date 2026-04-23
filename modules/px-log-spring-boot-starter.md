@@ -1,0 +1,190 @@
+# px-log-spring-boot-starter 开发者指南
+
+> **模块职责**：通过 `@OperateLog` 注解自动采集 Controller 方法的操作信息（操作人、请求参数、响应结果、耗时等），并异步推送至操作日志服务（`px-system`）持久化存储。
+
+---
+
+## 一、引入依赖
+
+```xml
+<dependency>
+    <groupId>com.zdpx.pxframework</groupId>
+    <artifactId>px-log-spring-boot-starter</artifactId>
+</dependency>
+```
+
+---
+
+## 二、`@OperateLog` 注解
+
+包路径：`com.zdpx.pxframework.log.annotations.OperateLog`，作用于 **Controller 方法**。
+
+```java
+import com.zdpx.pxframework.log.annotations.OperateLog;
+import com.zdpx.pxframework.log.enums.OperateTypeEnum;
+
+@OperateLog(type = OperateTypeEnum.CREATE)
+@PostMapping
+public Result<XxxEntity> add(@RequestBody XxxEntity entity) { ... }
+```
+
+### 注解属性说明
+
+| 属性 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `type` | `OperateTypeEnum` | `CREATE` | 操作类型（必填） |
+| `module` | `String` | `""` | 操作模块名；为空时读取 `@Tag(name)` |
+| `name` | `String` | `""` | 操作名称；为空时读取 `@Operation(summary)` |
+| `level` | `LogLevelEnum` | `DETAIL` | 日志级别 |
+| `enable` | `boolean` | `true` | 是否记录日志 |
+| `logArgs` | `boolean` | `true` | 是否记录请求参数 |
+| `logResultData` | `boolean` | `true` | 是否记录响应数据 |
+
+---
+
+## 三、操作类型枚举（OperateTypeEnum）
+
+| 枚举值 | 适用场景 |
+|--------|---------|
+| `CREATE` | 新增数据 |
+| `UPDATE` | 修改数据 |
+| `DELETE` | 删除数据 |
+| `GET` | 查询（一般不建议记录，日志量大） |
+| `EXPORT` | 导出文件 |
+| `IMPORT` | 导入文件 |
+| `OTHER` | 其他无法归类的操作 |
+
+---
+
+## 四、标准使用方式
+
+`module` 和 `name` 为空时，框架自动读取 `@Tag(name)` 和 `@Operation(summary)`，通常无需手动填写：
+
+```java
+@Tag(name = "xxx管理")           // 对应 module
+@RestController
+@RequestMapping("/xxx")
+public class XxxController implements XxxControllerApi {
+
+    // 自动 module="xxx管理", name="新增xxx"
+    @OperateLog(type = OperateTypeEnum.CREATE)
+    @Operation(summary = "新增xxx")
+    @PostMapping
+    public Result<XxxEntity> add(@RequestBody @Validated(AddGroup.class) XxxEntity entity) { ... }
+
+    // 自动 module="xxx管理", name="修改xxx"
+    @OperateLog(type = OperateTypeEnum.UPDATE)
+    @Operation(summary = "修改xxx")
+    @PutMapping("/{id}")
+    public Result<Boolean> updateById(...) { ... }
+
+    // 自动 module="xxx管理", name="删除xxx"
+    @OperateLog(type = OperateTypeEnum.DELETE)
+    @Operation(summary = "删除xxx")
+    @DeleteMapping("/{id}")
+    public Result<Boolean> deleteById(...) { ... }
+
+    // 导出不记录响应体（响应为文件流，记录无意义）
+    @OperateLog(type = OperateTypeEnum.EXPORT, logResultData = false)
+    @Operation(summary = "导出xxx")
+    @PostMapping("/export")
+    public void export(XxxQuery query, HttpServletResponse response) { ... }
+
+    // 导入不记录请求参数（参数为文件ID，无需记录详情）
+    @OperateLog(type = OperateTypeEnum.IMPORT, logArgs = false)
+    @Operation(summary = "导入xxx")
+    @PostMapping("/import")
+    public Result<Boolean> importData(@RequestParam String fileId) { ... }
+}
+```
+
+---
+
+## 五、手动指定模块名和操作名
+
+当方法名或 Swagger 注解不能清晰表达业务含义时，手动指定：
+
+```java
+// 明确指定操作信息
+@OperateLog(module = "用户管理", name = "重置密码", type = OperateTypeEnum.UPDATE)
+@PutMapping("/reset-pwd/{id}")
+public Result<Boolean> resetPwd(@PathVariable String id) { ... }
+
+// 特殊状态变更操作
+@OperateLog(module = "工单管理", name = "工单审批", type = OperateTypeEnum.OTHER)
+@PostMapping("/{id}/approve")
+public Result<Boolean> approve(@PathVariable String id, @RequestBody ApproveForm form) { ... }
+```
+
+---
+
+## 六、日志级别（LogLevelEnum）
+
+| 枚举值 | 说明 |
+|--------|------|
+| `DETAIL` | 详细模式（默认），记录请求参数和响应数据 |
+| `SIMPLE` | 简洁模式，仅记录操作元数据，不记录参数和响应 |
+
+```java
+// 高频操作使用 SIMPLE 减少存储压力
+@OperateLog(type = OperateTypeEnum.UPDATE, level = LogLevelEnum.SIMPLE)
+@PutMapping("/{id}/online")
+public Result<Boolean> goOnline(@PathVariable String id) { ... }
+```
+
+---
+
+## 七、开关配置
+
+```yaml
+px:
+  logging:
+    operator-log:
+      enabled: true    # false = 关闭操作日志记录（仍会执行 @OperateLog 切面，但不会推送到存储服务）
+    http-log:
+      enabled: true    # false = 关闭 API 请求日志输出（http 请求进出参/响应/耗时的控制台打印）
+```
+
+---
+
+## 八、自定义日志存储（无需 px-system 时）
+
+默认情况下，日志通过 Feign 推送到 `px-system` 服务存储。若不部署 `px-system`，可自定义实现 `OperateLogFrameworkService` 接口改为本地存储或发送到 MQ：
+
+```java
+import com.zdpx.pxframework.log.dto.OperateLogModelDto;
+import com.zdpx.pxframework.log.service.OperateLogFrameworkService;
+import com.zdpx.pxframework.core.pojo.LoginUser;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+
+@Service
+public class CustomOperateLogService implements OperateLogFrameworkService {
+
+    /**
+     * 异步记录操作日志
+     *
+     * @param reqVO     操作日志对象信息
+     * @param loginUser 登录用户（未登录场景下可能为 null）
+     */
+    @Async
+    @Override
+    public void createOperateLogAsync(OperateLogModelDto reqVO, LoginUser loginUser) {
+        // 自定义处理：写入本地数据库、发送 MQ、写文件等
+        reqVO.setCreator(loginUser != null ? loginUser.getId() : "");
+        operateLogMapper.insert(convert(reqVO));
+    }
+}
+```
+
+> **两个参数**：`OperateLogFrameworkService.createOperateLogAsync` 接收 `OperateLogModelDto` 和 `LoginUser`，日志数据和当前用户分离传入，方便自定义实现记录。
+
+---
+
+## 九、注意事项
+
+- **注解只加在 Controller 方法上**：Service 层无 HTTP 上下文，不支持 `@OperateLog`
+- **查询接口不建议加日志**：`GET` 操作日志量极大，只在必要时开启（如敏感数据查询审计）
+- **文件导出关闭响应记录**：`logResultData = false`，避免将文件流序列化到日志
+- **日志异步推送**：日志采集和推送均为异步，不影响接口响应时间；推送失败不会影响主业务
+- **默认依赖 `px-system`**：框架默认实现通过 Feign 调用 `px-system` 的 `RemoteOperateLogService` 存储日志；若未部署 `px-system`，按八所述自定义实现【或设置 `px.logging.operator-log.enabled=false` 关闭】
