@@ -189,7 +189,7 @@ public class XxxEntity extends BaseEntity {
 
 > - **`deleteStatus` 字段类型为 `Integer`**（0/1）；`px.database.global-config.logic-delete-value: "1"` 写成字符串是 YAML 解析的宽容写法，与 Java 侧 `Integer` 自动适配
 > - `@TableLogic` 声明逻辑删除字段，MyBatis Plus 自动在查询时追加 `WHERE delete_status = 0`；业务层调用 `removeById` / `remove` 触发的是**逻辑删除**
-> - **物理删除**（极少使用）：需使用 `baseMapper.delete(...)` 配合 `@InterceptorIgnore(tenantLine="true")` 等策略，具体参考 MyBatis Plus 官方文档
+> - **物理删除或查询已删除数据**属于受限运维能力，必须声明语义明确的自定义 Mapper SQL，并在调用层增加权限与审计；常规 `BaseMapper.delete*` / `IService.remove*` 仍遵循逻辑删除规则
 
 ### 校验分组
 
@@ -207,10 +207,10 @@ private String id;
 
 // Controller 方法上指定分组
 @PostMapping
-public Result<XxxEntity> add(@RequestBody @Validated(AddGroup.class) XxxEntity entity) { ... }
+public Result<XxxVo> add(@RequestBody @Validated(AddGroup.class) XxxForm form) { ... }
 
 @PutMapping("/{id}")
-public Result<Boolean> update(@RequestBody @Validated(UpdateGroup.class) XxxEntity entity) { ... }
+public Result<Boolean> update(@RequestBody @Validated(UpdateGroup.class) XxxForm form) { ... }
 ```
 
 ---
@@ -278,9 +278,9 @@ SecurityContextHolder.remove();
 
 | 场景 | 是否需要手动处理 |
 | --- | --- |
-| `@Async` 标注的异步方法 | **无需手动**（`TransmittableThreadLocal` 自动传递） |
-| Spring 管理的线程池 | **无需手动**（框架已包装 TTL 任务） |
-| 手动 `new Thread()` / `CompletableFuture.runAsync()` | **需手动**：在子线程起始处 `setUser(外层获取的 user)`，执行结束在 `finally` 中 `remove()` |
+| `@Async` + 框架已包装 TTL 的执行器 | **无需手动**（上下文随任务传播） |
+| 未经 TTL 包装的 Spring 线程池 | **需手动**设置并清理，或先统一包装执行器 |
+| 手动 `new Thread()` / 默认 `CompletableFuture.runAsync()` | **需手动**：在子线程起始处 `setUser(外层获取的 user)`，执行结束在 `finally` 中 `remove()` |
 
 手动传递示例：
 
@@ -339,7 +339,7 @@ ServiceNameConstant.SYSTEM_SERVICE_URL  // "${px.open-feign.system-url:}"
 ```java
 import com.zdpx.pxframework.core.constant.SecurityConstant;
 
-// Header Key：Authorization Token
+// Header Key：当前框架认证 Token（常量名沿用 AUTHORIZATION，实际 Header 名不是 Authorization）
 SecurityConstant.AUTHORIZATION   // "Authentication"
 
 // Header Key：内部来源标识
@@ -364,14 +364,14 @@ SecurityConstant.EXCLUDE_URLS    // String[]，含 /user/login / /doc.html / /v3
 import com.zdpx.pxframework.core.constant.TokenConstant;
 
 TokenConstant.PREFIX                 // "pxadmin-" Token 前缀
-TokenConstant.SECRET                 // HMAC-SHA256 秘钥（默认值，生产必须通过覆盖）
+TokenConstant.SECRET                 // 当前源码中的编译期 HMAC-SHA256 签名键
 TokenConstant.EXPIRE_TIME            // 86400（秒 = 24 小时），Refresh Token 为此值 × 7
 TokenConstant.ISSUER                 // "px-admin" 签发者
 TokenConstant.SUBJECT                // "security"
 TokenConstant.REFRESH_TOKEN_SUBJECT  // "refresh-token"
 ```
 
-> ⚠️ **生产环境必须通过配置中心或环境变量覆盖 `TokenConstant.SECRET`**，使用源码默认值等同于暴露签名秘钥。
+> **当前版本边界**：`JwtUtil` 直接读取 `TokenConstant.SECRET`，当前源码没有 `@ConfigurationProperties` 或环境变量覆盖链路。文档和业务配置不得声称声明 `secret` 即可换密钥；若部署要求各环境使用独立密钥，必须先改造框架源码。Skill 不复制或展示内置密钥值。
 
 ### Constant
 

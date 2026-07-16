@@ -29,8 +29,8 @@ px:
     data-source-config:
       driver-class-name: dm.jdbc.driver.DmDriver
       url: jdbc:dm://127.0.0.1:5236/{DB_SCHEMA}
-      username: ${DB_USERNAME:user}
-      password: ${DB_PASSWORD:password}
+      username: ${DB_USERNAME}
+      password: ${DB_PASSWORD}
 ```
 
 > 如需接入 MySQL，driver/url 改为 `com.mysql.cj.jdbc.Driver` + `jdbc:mysql://...`；框架的 SQL 构造与 MyBatis Plus 行为通用，但字段命名仍建议保持 DM 规范（全大写）。
@@ -41,11 +41,11 @@ px:
 px:
   database:
     druid:
-      user-name: admin            # Druid 监控界面登录用户（默认 admin）
-      password: admin             # Druid 监控界面登录密码（默认 admin）
+      user-name: ${DRUID_USERNAME}
+      password: ${DRUID_PASSWORD}
 ```
 
-**访问地址**：`http://{host}:{port}/druid/` → 输入上述账密登录，可查看慢 SQL、SQL 监控、URL 统计、数据源配置、SQL 防火墙等。**生产环境务必修改默认密码或通过网络层限制外部访问**。
+**访问地址**：`http://{host}:{port}/druid/`。Druid 凭据必须通过环境变量注入，并通过网络策略限制监控端点访问。
 
 ### 2.3 全局配置（逻辑删除 / 自动填充 / 乐观锁）
 
@@ -152,24 +152,13 @@ private QueryWrapper<XxxEntity> buildWrapper(XxxQuery query) {
 ## 五、分页查询标准写法
 
 ```java
-// Controller 层
+// Controller 只委托业务查询，分页和 Entity→Vo 转换由 Service 完成
 @GetMapping("/{size}/{page}")
-public Result<PageResult<XxxEntity>> search(
-        @PathVariable Long size,
-        @PathVariable Long page,
+public Result<PageResult<XxxVo>> search(
+        @PathVariable("size") Long size,
+        @PathVariable("page") Long page,
         XxxQuery query) {
-    if (page <= 0) page = 1L;
-    if (size <= 0) size = 10L;
-
-    Page<XxxEntity> pageParam = new Page<>(page, size);
-    xxxService.page(pageParam, buildWrapper(query));
-
-    return Result.success(new PageResult<>(
-        pageParam.getTotal(),
-        pageParam.getSize(),
-        pageParam.getCurrent(),
-        pageParam.getRecords()
-    ));
+    return Result.success(xxxService.search(size, page, query));
 }
 ```
 
@@ -181,13 +170,14 @@ public Result<PageResult<XxxEntity>> search(
 
 | 字段 | INSERT 时 | UPDATE 时 |
 |------|-----------|-----------|
-| `creator` | 当前登录用户 ID | - |
+| `creator` | 当前登录用户名（`LoginUser.userName`） | - |
 | `createTime` | 当前时间 | - |
-| `editor` | 当前登录用户 ID | 当前登录用户 ID |
+| `editor` | 当前登录用户名（`LoginUser.userName`） | 当前登录用户名（`LoginUser.userName`） |
 | `updateTime` | 当前时间 | 当前时间 |
 | `deleteStatus` | `0`（未删除） | - |
+| `version` | `1` | - |
 
-> 如果当前请求未携带登录信息（如内部调用），`creator`/`editor` 填充为空字符串，不会报错。
+> 当前无登录用户上下文时，`PxMetaObjectHandler` 不填充 `creator`/`editor`，不会主动写入空字符串。审计字段当前存储用户名而非用户 ID；若业务必须存储用户 ID，需要先调整框架填充策略和存量数据口径。
 
 ---
 
@@ -210,7 +200,8 @@ xxxMapper.deleteById(id);
 xxxService.removeById(id);
 xxxService.remove(new LambdaQueryWrapper<Xxx>().eq(Xxx::getStatus, 0));
 
-// 如需物理查询已删除数据，使用 @TableField(select = false) 或自定义 SQL 绕过
+// 物理删除或查询已删除数据必须使用语义明确的自定义 Mapper SQL，
+// 并在调用层增加权限与审计；常规 delete*/remove* 仍执行逻辑删除。
 ```
 
 ---

@@ -27,14 +27,18 @@
 - **禁止未经验证直接提交**
 - 提交前勾选 IDEA 的 Reformat Code 选项，保持代码格式一致
 
-## 6.2 代码注释规范（Java 文件头）
+## 6.2 Java 类型注释
+
+公开类型使用标准 Javadoc 描述职责、边界或关键约束；作者和日期由 Git 历史记录，不写固定个人信息或容易过期的时间。
 
 ```java
 /**
- * 类名称
+ * 管理用户资料的查询与变更。
  *
- * @Description: 类详细说明
- * @Author Cheng Xiaoxiao
- * @Date: 2025/10/28 16:17
+ * <p>写操作统一校验用户权限，持久化细节由 Service 封装。</p>
  */
+public class UserProfileController {
+}
 ```
+
+注释应解释代码无法直接表达的职责或约束，不复述类名、方法名和实现步骤。

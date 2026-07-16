@@ -30,12 +30,14 @@
     ├── {Module}Application.java
     ├── api/            XxxControllerApi.java  （只写 Swagger 注解）
     ├── controller/     XxxController.java     （只写路由 + 业务委托）
+    ├── converter/      XxxConverter.java
     ├── service/        XxxService.java + impl/XxxServiceImpl.java
     ├── mapper/         XxxMapper.java
-    ├── entity/         XxxEntity.java         （继承 BaseEntity）
+    ├── entity/         XxxEntity.java         （继承 BaseEntity，仅用于持久化）
     └── vo/
-        ├── XxxQuery.java                       （继承 BaseSearch）
-        ├── XxxVo.java
+        ├── form/XxxForm.java                  （新增/修改入参）
+        ├── query/XxxQuery.java                （继承 BaseSearch）
+        ├── vo/XxxVo.java                      （接口返回对象）
         └── codemsg/XxxCodeMsg.java
 ```
 
@@ -127,7 +129,6 @@ qr.png
 <!-- <dependency><groupId>com.zdpx.pxframework</groupId><artifactId>px-openfeign-spring-boot-starter</artifactId></dependency> -->
 <!-- <dependency><groupId>com.zdpx.pxframework</groupId><artifactId>px-data-permission-spring-boot-starter</artifactId></dependency> -->
 <!-- <dependency><groupId>com.zdpx.pxframework</groupId><artifactId>px-job-spring-boot-starter</artifactId></dependency> -->
-<!-- <dependency><groupId>com.zdpx.pxframework</groupId><artifactId>px-websocket-spring-boot-starter</artifactId></dependency> -->
 <!-- <dependency><groupId>com.zdpx.pxframework</groupId><artifactId>px-seata-spring-boot-starter</artifactId></dependency> -->
 <!-- <dependency><groupId>com.zdpx.pxframework</groupId><artifactId>px-report-spring-boot-starter</artifactId></dependency> -->
 <!-- <dependency><groupId>com.zdpx.pxframework</groupId><artifactId>px-api-system</artifactId></dependency> -->
@@ -191,9 +192,9 @@ qr.png
 
 ## 1.7 启动类规范
 
-- **只需用 `@SpringBootApplication`**。Spring Cloud 自动启用服务注册，`OpenFeignAutoConfiguration` 已通过 `@EnableFeignClients(basePackages = "com.zdpx.*.*.*.api")` 全局激活，**业务模块无需重复声明**
-- 需异步方法支持时才加 `@EnableAsync`
-- 引入 `px-banner-spring-boot-starter` 后，**启动成功日志和 Swagger 链接会自动打印**，业务代码不需手写 `log.info` 输出启动信息
+- 保留 `@SpringBootApplication` 作为基础入口；框架已提供服务发现与 Feign 扫描，业务模块不重复添加 `@EnableDiscoveryClient` / `@EnableFeignClients`
+- 业务确有异步能力时可加 `@EnableAsync`；数据权限等扩展 Bean 使用独立配置类，保持启动类职责清晰
+- 引入 `px-banner-spring-boot-starter` 后，启动成功日志和 Swagger 链接由框架打印，业务代码无需手写启动日志
 
 ```java
 @SpringBootApplication
@@ -204,7 +205,7 @@ public class {Module}Application {
 }
 ```
 
-> 参考框架自带服务的实际启动类：`px-auth/AuthApplication` 仅 `@SpringBootApplication`；`px-modules/px-system/SystemApplication` 仅 `@SpringBootApplication` + `@EnableAsync`（实现内有历史法定的 `log.info` 打印，新建服务推荐依赖 `px-banner` 而非手写）。
+> 参考框架自带服务的实际启动类：`px-auth/AuthApplication` 仅声明基础入口；`px-modules/px-system/SystemApplication` 按异步需求增加 `@EnableAsync`。新建服务优先依赖 `px-banner` 输出启动信息。
 
 ## 1.8 api lib 模块结构（跨服务调用时）
 
@@ -231,7 +232,7 @@ public class {Module}Application {
 - [ ] 父工程 `groupId` 为 `com.zdpx.project.{project}`，`packaging` 为 `pom`
 - [ ] 父工程引入 `px-dependencies` BOM 管理版本
 - [ ] 微服务主包名为 `com.zdpx.project.{module}`
-- [ ] 启动类只用 `@SpringBootApplication`，**未多余添加** `@EnableDiscoveryClient` / `@EnableFeignClients`（由框架自动配置）
+- [ ] 启动类未重复添加 `@EnableDiscoveryClient` / `@EnableFeignClients`；其他注解均有明确业务用途
 - [ ] `<properties>` 中定义了 `<start-class>`，指向正确的启动类全限定名
 - [ ] `build` 包含 `spring-boot-maven-plugin`（`repackage`）和 `classfinal-maven-plugin`
 - [ ] `classfinal` 的 `excludes` 包含 `org.spring,io.seata,com.alibaba`

@@ -28,17 +28,23 @@
 
 | 类型 | 定义 | 示例 |
 | --- | --- | --- |
-| `entity` | 映射数据库实体，字段与表完全对应 | `XxxEntity` |
+| `entity` | 数据库持久化模型，仅在数据层与 Service 内部流转 | `XxxEntity` |
 | `bo` | 业务对象，跨层传递复合业务数据 | `XxxBO` |
 | `query` | 查询入参，参数 ≥ 3 个时使用 | `XxxQuery` |
-| `form` | 表单提交对象 | `XxxForm` |
-| `vo` | 视图层返回对象 | `XxxVo` |
+| `form` | 新增、修改等写操作的接口入参 | `XxxForm` |
+| `vo` | Controller / Feign 对外返回的稳定视图 | `XxxVo` |
+
+**分层边界：**
+
+- Controller 接收 `Form` / `Query`，返回 `Vo` / `PageResult<Vo>`；公开 HTTP 与 Feign 契约不直接暴露 Entity
+- Service 负责 Form→Entity、Entity→Vo 转换以及分页、查询条件构建
+- Entity 只表达持久化结构，不承载接口参数校验和对外响应契约
 
 ## 2.3 返回值规范
 
-- **有数据**：`Result<XxxVo>` 或 `Result<PageResult<XxxVo>>`
-- **无数据**：`Result<Boolean>` + `return Result.success(true);`
-- **Service 层操作方法返回 `void`**，有错误 `throw new GlobalException(...)`，禁止 `return boolean`
+- **Controller 有数据**：`Result<XxxVo>` 或 `Result<PageResult<XxxVo>>`
+- **Controller 无数据**：`Result<Boolean>` + `return Result.success(true);`
+- **Service 不返回 Web 层 `Result`**；纯命令可返回 `void`，需要反馈结果时返回 ID、Vo 或明确的业务结果类型，错误统一 `throw new GlobalException(...)`
 
 ## 2.4 异常处理规范
 
@@ -60,8 +66,9 @@
 
 ## 2.6 数据查询规范
 
-- **条件查询必须使用 `LambdaQueryWrapper`**，禁止字符串形式 `new QueryWrapper<>().eq("column", ...)`（无类型安全保障，重构时易出错）
-- **跨 Service 调用时禁止在调用方传递 `Wrapper`**；调用方必须调用被调用 Service 自己封装的查询方法
+- `QueryWrapper` 可作为 `BaseSearchHandler` 填充通用时间和排序条件的载体；业务字段条件使用 `wrapper.lambda()` 或直接使用 `LambdaQueryWrapper`
+- 业务条件使用方法引用表达列名，如 `XxxEntity::getName`，字符串列名仅限无法由 Lambda 表达且经过审查的底层 SQL 场景
+- **跨 Service 调用时不传递 `Wrapper`**；调用方调用被调用 Service 自己封装的查询方法
 
 ```java
 // ❌ 错误：跨 Service 传递 Wrapper
@@ -78,9 +85,12 @@ List<Dept> list = deptService.listByNameAndParentId(name, parentId);
 ```java
 @Mapper(componentModel = "spring")
 public interface XxxConverter {
-    // 方法命名规范：源对象2目标对象
+    XxxEntity form2Entity(XxxForm form);
     XxxVo entity2Vo(XxxEntity entity);
     List<XxxVo> entityList2VoList(List<XxxEntity> list);
+
+    // 更新已有实体，避免覆盖 ID、审计字段等持久化属性
+    void updateEntity(XxxForm form, @MappingTarget XxxEntity entity);
 
     // 字段名不一致时用 @Mapping 映射
     @Mapping(source = "srcField", target = "dstField")

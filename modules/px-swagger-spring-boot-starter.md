@@ -43,13 +43,13 @@ px:
 
 ## 三、Controller 注解规范
 
-### 实体字段注解
+### 接口对象字段注解
 
 ```java
 import io.swagger.v3.oas.annotations.media.Schema;
 
 @Data
-public class XxxEntity extends BaseEntity {
+public class XxxForm {
 
     @Schema(description = "名称", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotBlank(message = "名称不能为空", groups = {AddGroup.class, UpdateGroup.class})
@@ -60,9 +60,15 @@ public class XxxEntity extends BaseEntity {
 
     @Schema(description = "备注", nullable = true)
     private String remark;
+}
 
-    @Schema(hidden = true)   // 隐藏不对外展示的字段
-    private String internalField;
+@Data
+public class XxxVo {
+    @Schema(description = "ID")
+    private String id;
+
+    @Schema(description = "名称")
+    private String name;
 }
 ```
 
@@ -81,7 +87,7 @@ public interface XxxControllerApi {
     Result<PageResult<XxxVo>> search(Long size, Long page, XxxQuery query);
 
     @Operation(summary = "新增xxx")
-    Result<XxxEntity> add(XxxEntity entity);
+    Result<XxxVo> add(XxxForm form);
 }
 
 // controller/XxxController.java — 仅写路由和业务逻辑
@@ -108,7 +114,7 @@ public class XxxController implements XxxControllerApi {
 http://localhost:{port}/doc.html
 ```
 
-在文档页面右上角"Authorize"中输入 `Bearer {token}` 完成认证，后续所有接口请求自动携带 Token。
+在文档页面右上角认证输入框中填写框架返回的 Token。当前源码默认使用 `Authentication` Header，并只识别框架的 `pxadmin-` 前缀；**不要填写 `Bearer {token}`，也不要擅自改成 `Authorization` Header**。
 
 ---
 
@@ -118,4 +124,4 @@ http://localhost:{port}/doc.html
 - **`base-package` 精确到 controller 包**：避免扫描范围过大导致不必要的接口出现在文档中
 - **`@Tag.name` 保持与操作日志模块一致**：`@OperateLog` 的 `module` 字段默认读取 `@Tag(name)`，命名要统一
 - **`@Operation(summary)` 保持简洁**：作为操作日志的 `name` 字段，建议 4~10 个字，如"新增用户""分页查询"
-- **`hidden = true` 隐藏敏感字段**：`BaseEntity` 中的系统字段（`creator`、`deleteStatus` 等）已通过继承自动隐藏，业务字段按需设置
+- **接口模型显式声明字段**：Form/Vo 只包含契约需要的字段，持久化 Entity 不进入 Swagger 接口签名

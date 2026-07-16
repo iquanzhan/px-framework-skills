@@ -20,9 +20,9 @@
 ```yaml
 px:
   security:
-    must-login: false         # 默认值：false。true=默认所有接口都需登录（推荐生产）；false=默认不需登录，需保护的接口手动加 `@RequiresLogin`
-    door-token: 123456789     # 后门 Token（默认值），调试时可绕过认证；**生产环境必须修改**
-    ignore-path:              # 白名单路径（String[] 数组，支持 Ant 表达式）
+    must-login: true
+    door-token: ${SECURITY_DOOR_TOKEN}
+    ignore-path:
       - /open/**
       - /health
       - /actuator/**
@@ -30,12 +30,24 @@ px:
 
 | 配置 | 源码默认值 | 说明 |
 | --- | --- | --- |
-| `must-login` | `false` | **主要规范：默认 false**。若期望全局强制登录（生产环境）必须显式设为 `true` |
-| `door-token` | `123456789` | 开发后门值，生产必须通过配置中心或环境变量覆盖 |
+| `must-login` | `false` | 业务部署显式配置为 `true`；仅明确开放的接口使用 `@NotNeedLogin` |
+| `door-token` | 框架内置开发值 | 配置中必须用无默认值环境变量覆盖，禁止把实际值写入仓库 |
 | `ignore-path` | `[]` | 白名单数组，匹配的 URL 完全跳过安全校验 |
 
-- `must-login: true` 时，所有未加 `@NotNeedLogin` 的接口默认需要登录
-- `must-login: false` 时（默认），所有未加 `@RequiresLogin` 的接口默认不需要登录（生产环境切勿依赖默认值）
+- `must-login: true` 时，所有未加 `@NotNeedLogin` 的接口默认需要登录；业务部署采用此模式
+- 只有明确采用逐接口保护策略的受控环境才使用 `must-login: false`，并为受保护接口添加 `@RequiresLogin`
+
+### 2.1 当前认证协议
+
+| 项目 | 当前源码事实 |
+| --- | --- |
+| Token Header | `Authentication` |
+| 常量 | `SecurityConstant.AUTHORIZATION`（常量名沿用历史命名，值仍是 `Authentication`） |
+| Token 前缀 | `pxadmin-` |
+| `Bearer ` 前缀 | 当前 `SecurityUtil.replaceTokenPrefix()` 不会移除 |
+| 内部调用来源 | Header `from-source`，值为 `inner` |
+
+> 前端、Swagger 和 Feign 必须遵守同一协议。除非先修改框架源码并完成兼容迁移，否则不得把 Header 擅自改为 `Authorization`，也不得默认拼接 `Bearer `。
 
 ---
 
@@ -51,7 +63,7 @@ import com.zdpx.pxframework.security.annotation.RequiresLogin;
 // 当 must-login=false 时，标记此方法需要登录才能访问
 @RequiresLogin
 @GetMapping("/{id}")
-public Result<XxxEntity> detail(@PathVariable String id) { ... }
+public Result<XxxVo> detail(@PathVariable String id) { ... }
 ```
 
 ### 3.2 @NotNeedLogin — 无需登录
@@ -95,12 +107,12 @@ import com.zdpx.pxframework.security.annotation.RequiresPermissions;
 // 需要 system:user:add 权限
 @RequiresPermissions("system:user:add")
 @PostMapping
-public Result<XxxEntity> add(@RequestBody XxxEntity entity) { ... }
+public Result<XxxVo> add(@RequestBody XxxForm form) { ... }
 
 // 需要同时拥有多个权限（AND，默认）
 @RequiresPermissions(value = {"system:user:edit", "system:user:view"})
 @PutMapping("/{id}")
-public Result<Boolean> update(@PathVariable String id, @RequestBody XxxEntity entity) { ... }
+public Result<Boolean> update(@PathVariable String id, @RequestBody XxxForm form) { ... }
 
 // 拥有任一权限即可（OR）
 @RequiresPermissions(value = {"system:user:edit", "system:admin"}, logical = Logical.OR)
@@ -121,7 +133,7 @@ public Result<UserInfo> getByUserName(@PathVariable String userName) { ... }
 // 内部调用且同时校验用户身份（兼顾内部调用安全）
 @InnerAuth(isUser = true)
 @PutMapping("/{id}")
-public Result<Boolean> updateBySystem(@PathVariable String id, @RequestBody XxxEntity entity) { ... }
+public Result<Boolean> updateBySystem(@PathVariable String id, @RequestBody XxxForm form) { ... }
 ```
 
 ---
@@ -177,7 +189,7 @@ public class UserController implements UserControllerApi {
     @RequiresPermissions("system:user:add")
     @OperateLog(type = OperateTypeEnum.CREATE)
     @PostMapping
-    public Result<UserEntity> add(...) { ... }
+    public Result<UserVo> add(...) { ... }
 
     @RequiresPermissions("system:user:delete")
     @OperateLog(type = OperateTypeEnum.DELETE)
@@ -235,6 +247,6 @@ px:
 - **`@InnerAuth` 不依赖用户登录**：内部接口通过识别 `FROM_SOURCE: inner` Header 来鉴权，与 JWT Token 无关
 - **`@RequiresRoles` / `@RequiresPermissions` 仅作用于方法**：不支持类级别；`@InnerAuth` 也仅方法级别（`@Target(ElementType.METHOD)`）
 - **权限码格式建议**：`{模块}:{资源}:{操作}`，如 `system:user:add`，与前端菜单权限保持一致
-- **默认 `must-login: false`**：**源码默认不强制登录**，生产环境务必显式配置 `must-login: true`，避免接口裸露
-- **`door-token` 需修改**：默认值 `123456789` 仅供本地联调使用，生产必须替换或通过配置中心管理
+- **显式启用默认登录保护**：业务部署配置 `must-login: true`，仅对明确开放的接口使用 `@NotNeedLogin`
+- **门禁 Token 由环境提供**：使用 `${SECURITY_DOOR_TOKEN}` 注入，不在配置文件、示例或日志中保存实际值
 - **依赖服务不可用时的降级**：`px-auth`/`px-system` 故障时，Token 校验会失败导致所有鉴权接口不可用，需保证其高可用

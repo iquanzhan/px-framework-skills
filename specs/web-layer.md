@@ -9,11 +9,12 @@
 
 ## 3.1 强制规则
 
-1. **Controller / ControllerApi 分离**：Swagger 注解（`@Tag`/`@Operation`）全部写在 `ControllerApi` 接口，Controller 只写路由注解和业务委托
-2. **操作接口必须加 `@RequiresPermissions`**（增删改/导入导出/敏感查询）
-3. **`@OperateLog` 只加在 Controller 方法上**，普通查询接口不加（除需审计的敏感查询）
-4. **`@Tag(name)` 与 `@OperateLog(module)` 语义一致**，不写 `module` 时自动读取 `@Tag(name)`
-5. **无数据返回统一** `Result<Boolean>` + `return Result.success(true);`
+1. **Controller / ControllerApi 分离**：Swagger 注解（`@Tag`/`@Operation`）全部写在 `ControllerApi` 接口，Controller 只写路由、校验、鉴权与 Service 委托
+2. **接口对象分层**：写操作接收 `XxxForm`，查询接收 `XxxQuery`，返回 `XxxVo`；HTTP 与 Feign 契约不直接暴露 Entity
+3. **操作接口必须加 `@RequiresPermissions`**（增删改/导入导出/敏感查询）
+4. **`@OperateLog` 只加在 Controller 方法上**，普通查询接口不加（除需审计的敏感查询）
+5. **`@Tag(name)` 与 `@OperateLog(module)` 语义一致**，不写 `module` 时自动读取 `@Tag(name)`
+6. **无数据返回统一** `Result<Boolean>` + `return Result.success(true);`
 
 ## 3.2 RESTful 路径规范
 
@@ -34,13 +35,13 @@ public interface XxxControllerApi {
     Result<XxxVo> detail(@Parameter(description = "ID") String id);
 
     @Operation(summary = "新增xxx")
-    Result<XxxEntity> add(XxxEntity entity);
+    Result<XxxVo> add(XxxForm form);
 
     @Operation(summary = "修改xxx")
-    Result<Boolean> updateById(String id, XxxEntity entity);
+    Result<Boolean> updateById(String id, XxxForm form);
 
     @Operation(summary = "删除xxx")
-    Result<Boolean> delete(String id);
+    Result<Boolean> deleteById(String id);
 }
 ```
 
@@ -60,20 +61,22 @@ public class XxxController implements XxxControllerApi {
     public Result<PageResult<XxxVo>> search(@PathVariable("size") Long size,
                                             @PathVariable("page") Long page,
                                             XxxQuery query) {
-        if (page <= 0) page = 1L;
-        if (size <= 0) size = 10L;
-        Page<XxxEntity> p = new Page<>(page, size);
-        xxxService.page(p, xxxService.buildWrapper(query));
-        return Result.success(new PageResult<>(p.getTotal(), p.getSize(), p.getCurrent(), p.getRecords()));
+        return Result.success(xxxService.search(size, page, query));
+    }
+
+    @RequiresPermissions("xxx:view")
+    @GetMapping("/{id}")
+    @Override
+    public Result<XxxVo> detail(@PathVariable("id") String id) {
+        return Result.success(xxxService.detail(id));
     }
 
     @RequiresPermissions("xxx:add")
     @OperateLog(type = OperateTypeEnum.CREATE)
     @PostMapping
     @Override
-    public Result<XxxEntity> add(@RequestBody @Validated(AddGroup.class) XxxEntity entity) {
-        xxxService.add(entity);
-        return Result.success(entity);
+    public Result<XxxVo> add(@RequestBody @Validated(AddGroup.class) XxxForm form) {
+        return Result.success(xxxService.add(form));
     }
 
     @RequiresPermissions("xxx:edit")
@@ -81,9 +84,8 @@ public class XxxController implements XxxControllerApi {
     @PutMapping("/{id}")
     @Override
     public Result<Boolean> updateById(@PathVariable("id") String id,
-                                      @RequestBody @Validated(UpdateGroup.class) XxxEntity entity) {
-        entity.setId(id);
-        xxxService.updateXxx(entity);
+                                      @RequestBody @Validated(UpdateGroup.class) XxxForm form) {
+        xxxService.updateXxx(id, form);
         return Result.success(true);
     }
 
@@ -91,12 +93,11 @@ public class XxxController implements XxxControllerApi {
     @OperateLog(type = OperateTypeEnum.DELETE)
     @DeleteMapping("/{id}")
     @Override
-    public Result<Boolean> delete(@PathVariable("id") String id) {
-        xxxService.delete(id);
+    public Result<Boolean> deleteById(@PathVariable("id") String id) {
+        xxxService.deleteById(id);
         return Result.success(true);
     }
 
-    // 导出：关闭响应体记录
     @OperateLog(type = OperateTypeEnum.EXPORT, logResultData = false)
     @PostMapping("/export")
     public void export(@RequestBody XxxQuery query, HttpServletResponse response) throws Exception {
@@ -152,15 +153,18 @@ LoginUser user = SecurityContextHolder.getUser();
 **校验分组定义**（置于 `vo/group/` 目录）：
 
 ```java
-public interface AddGroup extends javax.validation.groups.Default {}
-public interface UpdateGroup extends javax.validation.groups.Default {}
+public interface AddGroup extends jakarta.validation.groups.Default {}
+public interface UpdateGroup extends jakarta.validation.groups.Default {}
 ```
 
-**Entity 字段加校验**：
+**Form 字段加校验**：
 
 ```java
-@NotBlank(message = "名称不能为空", groups = {AddGroup.class, UpdateGroup.class})
-private String name;
+@Data
+public class XxxForm {
+    @NotBlank(message = "名称不能为空", groups = {AddGroup.class, UpdateGroup.class})
+    private String name;
+}
 ```
 
 - `groups = {AddGroup.class}` → 仅新增时校验
@@ -171,11 +175,11 @@ private String name;
 
 ```java
 @PostMapping
-public Result<XxxEntity> add(@RequestBody @Validated(AddGroup.class) XxxEntity entity) { ... }
+public Result<XxxVo> add(@RequestBody @Validated(AddGroup.class) XxxForm form) { ... }
 
 @PutMapping("/{id}")
 public Result<Boolean> updateById(@PathVariable("id") String id,
-                                  @RequestBody @Validated(UpdateGroup.class) XxxEntity entity) { ... }
+                                  @RequestBody @Validated(UpdateGroup.class) XxxForm form) { ... }
 ```
 
 **常用校验注解速查**（`jakarta.validation.constraints.*` + 框架自定义）：

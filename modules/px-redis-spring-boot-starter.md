@@ -123,6 +123,14 @@ redisService.publish("xxx:channel:notify", message);
 redisService.publishJson("xxx:channel:notify", objectMessage);
 ```
 
+> 当前 `publish()` 与 `publishJson()` 都直接调用 `RedisTemplate.convertAndSend()`；`publishJson()` 没有显式执行 JSON 转换，最终消息格式由 RedisTemplate 的序列化器决定，不要仅凭方法名假设收到的一定是 JSON 字符串。
+
+### 4.5 版本与扫描语义
+
+- `getAndDelete()` / `getCacheObjectAndDelete()` 使用 Redis `GETDEL` 语义，运行环境需要 Redis 6.2+
+- `keys(pattern)` 当前实现使用 `SCAN` 分批遍历，不调用阻塞式 `KEYS`
+- `executeWithLock()` 会保留 `GlobalException`，其他业务异常会包装为框架锁执行失败错误码
+
 ---
 
 ## 五、RedisLockService 分布式锁
@@ -158,13 +166,13 @@ redisLockService.executeWithLock("lock:xxx:op:" + id, 5, 30, () -> {
 ```java
 String lockKey = "lock:xxx:op:" + id;
 boolean locked = redisLockService.tryLock(lockKey, 30);
+if (!locked) {
+    throw new GlobalException(CodeMsg.LOCK_ACQUIRE_TIMEOUT);
+}
 try {
-    if (!locked) {
-        throw new GlobalException(CodeMsg.LOCK_ACQUIRE_TIMEOUT);
-    }
     // 业务逻辑
 } finally {
-    redisLockService.unlock(lockKey);  // 必须在 finally 中释放
+    redisLockService.unlock(lockKey);  // 仅在成功持锁后释放
 }
 ```
 
@@ -200,8 +208,8 @@ public XxxEntity getById(String id) {
 }
 
 @Transactional(rollbackFor = Exception.class)
-public void updateById(XxxEntity entity) {
-    updateById(entity);
+public void updateXxx(XxxEntity entity) {
+    super.updateById(entity);
     redisService.deleteObject("xxx:info:" + entity.getId());  // 删除缓存
 }
 ```

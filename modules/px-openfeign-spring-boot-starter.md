@@ -20,7 +20,7 @@
 引入后，以下行为**无需任何配置**，开箱即用：
 
 - **全局 `@EnableFeignClients`**：`OpenFeignAutoConfiguration` 已声明 `@EnableFeignClients(basePackages = "com.zdpx.*.*.*.api")`，**业务模块启动类无需重复添加**
-- **Token 自动透传**：从当前 HTTP 请求中提取 `Authorization` Header，自动附加到 Feign 请求
+- **Token 自动透传**：从当前 HTTP 请求中提取 `Authentication` Header，自动附加到 Feign 请求。注意常量名虽为 `SecurityConstant.AUTHORIZATION`，其当前值仍是 `Authentication`
 - **用户信息透传**：自动传递 `user-id`、`user-name` Header，被调用服务可恢复用户上下文
 - **IP 透传**：自动传递 `X-Forwarded-For` Header
 - **异常自动转换**：被调用方返回 `Result.code != "0"` 时，自动抛出 `GlobalException`，调用方无需手动判断 `Result.code`
@@ -48,7 +48,7 @@ public interface RemoteXxxService {
     Result<XxxVo> getById(@PathVariable("id") String id);
 
     @PostMapping("/xxx")
-    Result<XxxEntity> add(@RequestBody XxxEntity entity);
+    Result<XxxVo> add(@RequestBody XxxForm form);
 }
 ```
 
@@ -124,13 +124,12 @@ logging:
 
 ## 七、多线程场景下的 Token 透传
 
-`FeignRequestInterceptor` 基于 `TransmittableThreadLocal`，在 `@Async` 异步线程中自动传递用户上下文。只需确保使用框架的线程池（即 `px-job-spring-boot-starter` 提供的 `@Async`）：
+`FeignRequestInterceptor` 从 `SecurityContextHolder` 读取用户上下文。使用框架已包装 TTL 的 `@Async` 执行器时上下文自动传播；手动线程、默认 `CompletableFuture` 或未包装的线程池需要显式设置并在 `finally` 中清理：
 
 ```java
 @Async
 public void asyncCallRemoteService(String id) {
-    // SecurityContextHolder 中的用户信息已自动传入异步线程
-    // Feign 调用时 Token 会自动透传，无需额外处理
+    // 当前 @Async 执行器必须已包装 TTL；否则按 px-common-core 文档显式传递并清理上下文
     Result<XxxVo> result = remoteXxxService.getById(id);
 }
 ```
@@ -186,5 +185,5 @@ public UserInfo getUserInfo(String userId) {
 
 - **启动类不要重复加 `@EnableFeignClients`**：框架已全局声明，添加后可能造成重复扫描或配置被覆盖；确保 FeignClient 在 `com.zdpx.*.*.*.api` 包路径下即可被自动扫描
 - **`contextId` 避免重复**：同一个服务如果定义了多个 `@FeignClient`，必须通过 `contextId` 区分，否则启动报冲突
-- **非 Web 线程中的 Token 透传**：纯定时任务（非由 HTTP 请求触发）中，线程局部无 Token，Feign 调用被调用方若需要认证，需手动调用 `SecurityContextHolder.setUser(...)` 设置用户上下文
-- **不要捕获 `GlobalException`**：Feign 自动转换的异常由全局处理器统一处理，业务代码直接 throw-and-forget
+- **非 Web 线程中的身份上下文**：定时任务没有天然登录用户；确需以用户身份调用时，在任务入口设置明确的服务身份或用户上下文，并在 `finally` 中执行 `SecurityContextHolder.remove()`
+- **异常交由边界处理**：Feign 自动转换的 `GlobalException` 继续向上抛出，由统一异常处理器转换为响应

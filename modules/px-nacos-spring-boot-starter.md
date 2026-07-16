@@ -25,19 +25,6 @@ spring:
     name: xxx-service         # 服务名（Nacos 注册名、Redis Key 前缀）
   profiles:
     active: dev               # 环境标识
-
-px:
-  nacos:
-    ip: 192.168.1.100        # Nacos 服务地址
-    port: 8848               # Nacos 端口（默认 8848）
-    namespace: dev           # 命名空间（dev/test/prod 对应不同环境）
-    username: nacos          # Nacos 用户名
-    password: nacos          # Nacos 密码
-    group: DEFAULT_GROUP     # 配置分组
-    cluster: DEFAULT         # 集群名称
-
-# 以下配置引用 px.nacos.* 中的值，保持统一
-spring:
   cloud:
     nacos:
       discovery:
@@ -57,6 +44,16 @@ spring:
           - dataId: nacos-common.yml
             group: ${px.nacos.group}
             refresh: true
+
+px:
+  nacos:
+    ip: ${NACOS_HOST}         # Nacos 服务地址
+    port: ${NACOS_PORT:8848}  # Nacos 端口
+    namespace: ${NACOS_NAMESPACE} # 命名空间 ID（UUID），不使用名称
+    username: ${NACOS_USERNAME}
+    password: ${NACOS_PASSWORD}
+    group: DEFAULT_GROUP
+    cluster: DEFAULT
 ```
 
 ---

@@ -3,6 +3,20 @@
 > 为 AI 编码助手提供的 **px-framework 公共框架开发规范技能资产**。把这份仓库挂载到你的 AI 编码工具后，AI 生成的代码会天然遵循项目结构、命名、接口分层、异常处理、组件用法等团队约定。
 ---
 
+## 兼容范围
+
+| 项目 | 当前口径 |
+| --- | --- |
+| px-framework | `1.1.x-spring-boot3` 主线；当前核对版本为 `1.1.0-spring-boot3` |
+| Java | 17 |
+| Spring Boot | 3.4.x；当前核对版本为 3.4.4 |
+| 校验 API | `jakarta.validation.*` |
+| 接口文档 | OpenAPI 3 / `io.swagger.v3.*` |
+
+JDK 8 / Spring Boot 2 分支使用独立 Skill；本仓库统一采用 Jakarta Validation 和 OpenAPI 3。
+
+---
+
 ## 工作机制
 
 当你在 AI 编码工具中接入本仓库后：
@@ -22,7 +36,6 @@
 npx skills add https://github.com/iquanzhan/px-framework-skills.git
 ```
 
-
 ## 典型使用流程
 
 当 AI 接到一个 "在 px-framework 项目上写需求" 的任务时，期望的处理链路：
@@ -33,8 +46,8 @@ npx skills add https://github.com/iquanzhan/px-framework-skills.git
 4. **需求 → 组件映射** —— 根据用户需求（如"加 Redis 缓存"），在 SKILL.md 的**组件对照表**找到 `px-redis-spring-boot-starter`。
 5. **按需深潜组件文档** —— 只在涉及到的组件上加载 `modules/px-redis-spring-boot-starter.md`，避免上下文爆炸。
 6. **核对关键提醒** —— 查看 SKILL.md 的**组件使用关键提醒**（如 Redis Key 不手动加前缀、分布式锁用 `executeWithLock`）。
-7. **生成代码** —— 依赖不写 `<version>`、包路径、Entity 基类、Controller 分层、Javadoc 模板一次到位。
-8. **自检** —— 对照已加载分卷的**检查清单**，确认没有违规点，Nacos 相关配置是否需要补充。
+7. **生成代码** —— 依赖不写 `<version>`、HTTP/Feign 使用 Form/Query/Vo、Entity 保持在数据层、Javadoc 描述职责与约束。
+8. **自检** —— 对照已加载分卷的检查清单，逐项记录核对结论；所有受影响文件均已覆盖才算完成。
 
 这是**强制工作流**，不是建议。跳过任一层的索引，就等于让 AI 凭记忆写框架调用，大概率踩坑。
 
@@ -47,7 +60,7 @@ npx skills add https://github.com/iquanzhan/px-framework-skills.git
 精简的入口文档，只包含两张索引表和组件使用关键提醒：
 
 - **规范分卷索引** —— 按任务场景指向 `specs/` 下对应分卷
-- **组件使用索引** —— 15 个 `px-*` 组件的场景对照表
+- **组件使用索引** —— 16 个 `px-*` 组件的场景对照表
 - **组件使用关键提醒** —— 各组件最易踩坑的核心规则速查
 
 ### 规范分卷：`specs/`
@@ -61,11 +74,11 @@ npx skills add https://github.com/iquanzhan/px-framework-skills.git
 | [`specs/web-layer.md`](specs/web-layer.md) | 写 Controller / ControllerApi / 权限 / 参数校验 | Controller/ControllerApi 双层拆分、`@RequiresPermissions`、`@OperateLog`、RESTful 路径、`@InnerAuth`、校验分组、`ValidateList` |
 | [`specs/data-layer.md`](specs/data-layer.md) | 写 Entity / Mapper / Service / 建表 / 错误码 | `BaseEntity` / `BasePermissionEntity`、`BaseSearch`、MyBatis Plus、Service 模板、达梦建表规范、错误码命名空间 |
 | [`specs/infrastructure.md`](specs/infrastructure.md) | 写 bootstrap.yml / Nacos 配置 / 多环境 | bootstrap.yml 三文件分离、Nacos 配置文件组织、`{appName}.yml` 典型内容、生产安全开关 |
-| [`specs/team-collaboration.md`](specs/team-collaboration.md) | Git commit / 类头注释 | commit 类型前缀、提交粒度、Java 类头注释模板 |
+| [`specs/team-collaboration.md`](specs/team-collaboration.md) | Git commit / Java 类型注释 | commit 类型前缀、提交粒度、职责与约束型 Javadoc |
 
 ### 组件库：`modules/`
 
-下面 15 个组件按需加载，AI 只在命中对应场景时才读取：
+下面 14 个组件按需加载，AI 只在命中对应场景时才读取：
 
 | 组件（artifactId） | 关键能力 | 详细文档 |
 | --- | --- | --- |
@@ -79,7 +92,6 @@ npx skills add https://github.com/iquanzhan/px-framework-skills.git
 | `px-openfeign-spring-boot-starter` | Token 自动透传、`@DisGlobalExceptionHandle`、多线程传播 | [modules/px-openfeign-spring-boot-starter.md](modules/px-openfeign-spring-boot-starter.md) |
 | `px-data-permission-spring-boot-starter` | `@DataPermission`、`DeptDataPermissionRuleCustomizer` | [modules/px-data-permission-spring-boot-starter.md](modules/px-data-permission-spring-boot-starter.md) |
 | `px-seata-spring-boot-starter` | `@GlobalTransactional`、AT 模式、`undo_log` 要求 | [modules/px-seata-spring-boot-starter.md](modules/px-seata-spring-boot-starter.md) |
-| `px-websocket-spring-boot-starter` | `WebSocketMessageSender`、`WebSocketMessageListener` | [modules/px-websocket-spring-boot-starter.md](modules/px-websocket-spring-boot-starter.md) |
 | `px-job-spring-boot-starter` | `JobHandler`、`SchedulerManager` | [modules/px-job-spring-boot-starter.md](modules/px-job-spring-boot-starter.md) |
 | `px-report-spring-boot-starter` | `WordUtil`、`WordPdfUtil`、FreeMarker 模板 | [modules/px-report-spring-boot-starter.md](modules/px-report-spring-boot-starter.md) |
 | `px-nacos-spring-boot-starter` | bootstrap 模板、nacos-common.yml 结构 | [modules/px-nacos-spring-boot-starter.md](modules/px-nacos-spring-boot-starter.md) |
@@ -87,10 +99,22 @@ npx skills add https://github.com/iquanzhan/px-framework-skills.git
 
 ---
 
+## 本地校验
+
+修改 Skill 后，在仓库根目录运行：
+
+```powershell
+pwsh -File ./validate-skill.ps1
+```
+
+校验器不依赖 Maven/npm，检查 Markdown 链接、组件索引、重复 YAML 根键、Spring Boot 3 API 口径、接口对象边界、危险示例和弱凭据默认值。输出的每个问题都包含文件与行号。
+
+---
+
 ## 设计原则
 
 - **规范先于产能**：宁可花 30 秒查组件对照表，也不要让 AI 凭记忆生成框架用法。
-- **三层按需加载**：入口（`SKILL.md`）只做索引；`specs/` 6 份分卷按任务场景加载；`modules/` 15 份组件按命中场景加载。任意一层被跳过都容易踩坑。
+- **三层按需加载**：入口（`SKILL.md`）只做索引；`specs/` 6 份分卷按任务场景加载；`modules/` 14 份组件按命中场景加载。任意一层被跳过都容易踩坑。
 - **规范随 px-framework 版本演进**：本仓库的版本号应当与所消费的 `px-framework` 主版本保持关联，避免过期配置误导 AI。
 - **证据优先**：每个"组件使用关键提醒"都来自真实踩坑案例，不是拍脑袋约定。
 
@@ -104,6 +128,6 @@ npx skills add https://github.com/iquanzhan/px-framework-skills.git
 2. **规范分卷改动**（`specs/*.md`）—— 每份分卷对应一个任务场景，保持 6 份结构不随意增改；分卷内部新增条目时归入已有小节，并在末尾检查清单同步补充。
 3. **组件文档改动**（`modules/px-*.md`）—— 一个组件一个文件，文件名与 artifactId 一致。文档结构建议：**模块职责 → 引入依赖 → 核心类 / API → 配置项 → 典型用法示例 → 关键提醒 / 踩坑**。
 4. **新增组件** —— 先在 `SKILL.md` **组件对照表**加一行（需求场景 / artifactId / 关键能力 / 详细文档链接），再在 `modules/` 下新建 `.md`；如有关键踩坑点，同步加入 SKILL.md 的**组件使用关键提醒**列表。
-5. **提交 PR** —— 标题写清改动的入口 / 分卷 / 组件，描述里说明"是否会影响已存在业务代码"。
-
----
+5. **事实核对** —— 修改类名、方法签名、默认值、配置前缀或包路径前，对照当前 px-framework 主线源码；组件事实只在对应 `modules/` 文件维护。
+6. **本地校验** —— 执行 `pwsh -File ./validate-skill.ps1`，所有检查通过后再提交 PR。
+7. **提交 PR** —— 标题写清改动的入口 / 分卷 / 组件，描述里说明“是否会影响已存在业务代码”。

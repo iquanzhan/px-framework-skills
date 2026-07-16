@@ -166,11 +166,11 @@ public class JobLogFrameworkServiceImpl implements JobLogFrameworkService {
 
 ---
 
-## 六、多实例防重（结合 RedisLockService）
+## 六、多实例防重
 
-多个微服务实例共享同一个 Quartz 调度表时，Quartz 集群模式已内置防重（同一任务同一时刻只有一个节点执行）。
+多个实例是否由 Quartz 自身防重，取决于业务是否正确配置并共享 Quartz 集群存储；不能仅凭引入本组件假设已经启用集群模式。
 
-若使用内存模式（单节点 Quartz），需配合分布式锁防止多实例重复执行：
+需要额外使用 Redis 锁时，优先使用 `executeWithLock`，避免混淆等待时间和持有时间：
 
 ```java
 @Component("xxxSyncJobHandler")
@@ -183,22 +183,16 @@ public class XxxSyncJobHandler implements JobHandler {
     private XxxService xxxService;
 
     @Override
-    public String execute(String param) throws Exception {
-        String lockKey = "lock:job:xxx-sync";
-        // 获取不到锁直接跳过（其他实例正在执行）
-        boolean locked = redisLockService.tryLock(lockKey, 0);
-        if (!locked) {
-            return "其他实例正在执行，跳过";
-        }
-        try {
+    public String execute(String param) {
+        return redisLockService.executeWithLock("lock:job:xxx-sync", () -> {
             xxxService.syncData(param);
             return "同步完成";
-        } finally {
-            redisLockService.unlock(lockKey);
-        }
+        });
     }
 }
 ```
+
+> `tryLock(lockKey, leaseTime)` 的第二个参数是**持锁时间（秒）**，该 API 使用零等待获取锁；禁止用 `leaseTime = 0` 表达“不等待”。只有确实需要“获取失败后跳过”语义时才使用手动模式，并在成功持锁后进入 `try/finally`。
 
 ---
 
@@ -208,4 +202,5 @@ public class XxxSyncJobHandler implements JobHandler {
 - **`execute` 异常会自动重试**：按 `retryCount` 和 `retryInterval` 配置，超过重试次数后任务标记失败
 - **`@DisallowConcurrentExecution`**：框架内部已声明，同一任务不会并发执行，无需额外处理
 - **参数建议使用 JSON**：`jobHandlerParam` 为字符串，复杂参数建议序列化为 JSON
-- **`JobLogFrameworkService` 必须实现**：未实现会导致启动报错，若不需要记录日志可提供空实现
+- **`JobLogFrameworkService` 是执行期依赖**：Quartz 创建 `JobHandlerInvoker` 并执行任务时需要该 Bean；缺失时不应笼统判断为应用必然启动失败，而会导致任务创建或执行失败
+- **Scheduler 可处于禁用状态**：没有 `Scheduler` Bean 时应用仍会创建 `SchedulerManager`，调用其调度 API 才会抛出“定时任务已禁用”

@@ -25,7 +25,7 @@ import com.zdpx.pxframework.log.enums.OperateTypeEnum;
 
 @OperateLog(type = OperateTypeEnum.CREATE)
 @PostMapping
-public Result<XxxEntity> add(@RequestBody XxxEntity entity) { ... }
+public Result<XxxVo> add(@RequestBody XxxForm form) { ... }
 ```
 
 ### 注解属性说明
@@ -36,6 +36,7 @@ public Result<XxxEntity> add(@RequestBody XxxEntity entity) { ... }
 | `module` | `String` | `""` | 操作模块名；为空时读取 `@Tag(name)` |
 | `name` | `String` | `""` | 操作名称；为空时读取 `@Operation(summary)` |
 | `level` | `LogLevelEnum` | `DETAIL` | 日志级别 |
+| `businessType` | `int` | `-1` | 自定义业务操作类型 |
 | `enable` | `boolean` | `true` | 是否记录日志 |
 | `logArgs` | `boolean` | `true` | 是否记录请求参数 |
 | `logResultData` | `boolean` | `true` | 是否记录响应数据 |
@@ -56,7 +57,11 @@ public Result<XxxEntity> add(@RequestBody XxxEntity entity) { ... }
 
 ---
 
-## 四、标准使用方式
+## 四、触发边界与标准使用方式
+
+`@OperateLog` 不是唯一触发入口。当前切面拦截 `com.zdpx..*.controller.*Controller` 的公共方法：显式使用 `@OperateLog` 会按注解配置处理；仅使用 `@Operation` 的非 GET 操作也可能被记录。若必须关闭某个操作的记录，显式声明 `@OperateLog(enable = false)`。
+
+持久化还有一个运行时前提：当前 `OperateLogAspect` 只有在 `SecurityContextHolder` 中存在 `LoginUser` 时才调用 `OperateLogFrameworkService`。匿名请求可能仍输出 HTTP 日志，但不会按当前路径持久化操作日志。
 
 `module` 和 `name` 为空时，框架自动读取 `@Tag(name)` 和 `@Operation(summary)`，通常无需手动填写：
 
@@ -70,7 +75,7 @@ public class XxxController implements XxxControllerApi {
     @OperateLog(type = OperateTypeEnum.CREATE)
     @Operation(summary = "新增xxx")
     @PostMapping
-    public Result<XxxEntity> add(@RequestBody @Validated(AddGroup.class) XxxEntity entity) { ... }
+    public Result<XxxVo> add(@RequestBody @Validated(AddGroup.class) XxxForm form) { ... }
 
     // 自动 module="xxx管理", name="修改xxx"
     @OperateLog(type = OperateTypeEnum.UPDATE)
@@ -165,7 +170,7 @@ public class CustomOperateLogService implements OperateLogFrameworkService {
      * 异步记录操作日志
      *
      * @param reqVO     操作日志对象信息
-     * @param loginUser 登录用户（未登录场景下可能为 null）
+     * @param loginUser 登录用户（当前切面只在非 null 时调用此服务）
      */
     @Async
     @Override

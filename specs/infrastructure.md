@@ -12,7 +12,7 @@
 - `bootstrap.yml` 只放 Nacos 连接配置，**业务配置（数据源/Redis/安全等）全部放 Nacos**
 - Nacos 命名空间填写 **ID（UUID 格式）**，不是命名空间名称字符串
 - **生产环境关闭 Swagger**：`px.swagger.enabled: false`
-- 敏感配置通过环境变量注入：`${ENV_VAR:defaultValue}`
+- 敏感配置使用无默认值环境变量注入：`${ENV_VAR}`；端口等非敏感运行参数可以提供安全默认值
 
 ## 5.2 bootstrap.yml 多环境拆分
 
@@ -26,21 +26,6 @@ spring:
     name: {service-name}                    # 全局唯一
   profiles:
     active: dev                             # 部署时覆盖：--spring.profiles.active=test
-
-px:
-  nacos:
-    ip: ${NACOS_HOST:192.168.x.x}
-    port: 8848
-    namespace: ${NACOS_NAMESPACE:dev}       # 命名空间 ID（非名称）
-    username: ${NACOS_USERNAME:nacos}
-    password: ${NACOS_PASSWORD:nacos}
-    group: DEFAULT_GROUP
-    cluster: DEFAULT
-  swagger:
-    base-package: com.zdpx.project.{module}.controller
-    title: {模块} API 文档
-
-spring:
   cloud:
     nacos:
       discovery:
@@ -60,6 +45,19 @@ spring:
           - dataId: nacos-common.yml
             group: ${px.nacos.group}
             refresh: true
+
+px:
+  nacos:
+    ip: ${NACOS_HOST}
+    port: ${NACOS_PORT:8848}
+    namespace: ${NACOS_NAMESPACE}           # 命名空间 ID（UUID），不使用名称
+    username: ${NACOS_USERNAME}
+    password: ${NACOS_PASSWORD}
+    group: DEFAULT_GROUP
+    cluster: DEFAULT
+  swagger:
+    base-package: com.zdpx.project.{module}.controller
+    title: {模块} API 文档
 ```
 
 **`bootstrap-dev.yml`**（开发，提交 git，填写开发 Nacos 地址）：
@@ -101,12 +99,12 @@ px:
   database:
     data-source-config:
       url: jdbc:dm://127.0.0.1:5236/{DB_SCHEMA}
-      username: ${DB_USERNAME:root}
-      password: ${DB_PASSWORD:123456}
+      username: ${DB_USERNAME}
+      password: ${DB_PASSWORD}
       driver-class-name: dm.jdbc.driver.DmDriver
     druid:
-      user-name: admin                  # Druid 监控界面登录用户
-      password: admin                   # Druid 监控界面登录密码
+      user-name: ${DRUID_USERNAME}
+      password: ${DRUID_PASSWORD}
     global-config:
       enable-logic-delete: true         # 逻辑删除（默认字段 delete_status）
       enable-create-time: true          # 创建时间自动填充
@@ -137,4 +135,4 @@ px:
 - [ ] `bootstrap.yml` 中无数据源/Redis 等业务配置
 - [ ] Nacos namespace 填写的是 ID 而非名称字符串
 - [ ] 生产环境 `px.swagger.enabled: false`
-- [ ] 敏感配置通过环境变量注入（`${ENV_VAR:default}`）
+- [ ] 敏感配置使用无默认值环境变量注入（`${ENV_VAR}`）

@@ -49,7 +49,7 @@ public DeptDataPermissionRuleCustomizer myDeptDataPermissionRuleCustomizer() {
 需要参与数据权限过滤的实体类，继承 `BasePermissionEntity` 而非直接继承 `BaseEntity`：
 
 ```java
-import com.zdpx.pxframework.datapermission.entity.BasePermissionEntity;
+import com.zdpx.pxframework.core.entity.BasePermissionEntity;
 
 @Data
 @EqualsAndHashCode(callSuper = false)
@@ -68,6 +68,20 @@ public class XxxEntity extends BasePermissionEntity {
 | `searchDataPermission` | `String` | 框架内部使用，`transient` 字段，不映射数据库 |
 
 > 注意：`deptId` 字段由 `DeptMetaObjectHandler` 在 INSERT 时自动注入当前登录用户的 `departmentId`，无需业务代码手动赋值。
+
+### 3.1 实际激活条件
+
+数据权限不是“引入依赖或继承基类后自动对所有表生效”，而是依赖以下完整链路：
+
+```text
+引入组件
+  → 提供 DataPermissionFrameworkService
+  → 声明 DeptDataPermissionRuleCustomizer Bean
+  → 注册目标实体对应的部门列或用户列
+  → DataPermissionInterceptor 对命中表的查询追加条件
+```
+
+`BasePermissionEntity` 只提供 `deptId` 和内部标识字段；真正决定某张表是否过滤的是 `DeptDataPermissionRuleCustomizer` 中的规则注册。
 
 ---
 

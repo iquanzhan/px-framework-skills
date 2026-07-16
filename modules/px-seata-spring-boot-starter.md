@@ -21,41 +21,46 @@
 
 ### 2.1 框架内置配置（seata-default.yml）
 
-**`SeataAutoConfiguration` 已通过 `@PropertySource` 加载模块内置的 `seata-default.yml`**，大部分 Seata 通用配置（事务组、AT 模式参数、Nacos 注册/配置中心对接等）已由框架提供默认值，业务服务**无需在 Nacos 中重复配置**。
-
-`seata-default.yml` 已内置（简化示意）：
+`SeataAutoConfiguration` 通过 `@PropertySource` 加载模块内置的 `seata-default.yml`。当前源码中的关键默认值如下，文档不得把它们改写为尚不存在的 `${px.nacos.namespace}` 或 `${px.nacos.group}` 占位符：
 
 ```yaml
 seata:
   enabled: true
   application-id: ${spring.application.name}
-  tx-service-group: default_tx_group    # 事务组，需与 Seata Server 配置保持一致
-  service:
-    vgroup-mapping:
-      default_tx_group: default          # 映射到 Seata Server 的集群名
+  enable-auto-data-source-proxy: true
+  tx-service-group: default_tx_group
+  data-source-proxy-mode: AT
+  registry:
+    type: nacos
+    nacos:
+      application: seata-server
+      server-addr: ${px.nacos.ip}:${px.nacos.port}
+      namespace: ""
+      cluster: default
+      group: SEATA_GROUP
   config:
     type: nacos
     nacos:
       server-addr: ${px.nacos.ip}:${px.nacos.port}
-      namespace: ${px.nacos.namespace}
-      group: ${px.nacos.group}
-  registry:
-    type: nacos
-    nacos:
-      server-addr: ${px.nacos.ip}:${px.nacos.port}
-      namespace: ${px.nacos.namespace}
-      group: ${px.nacos.group}
+      namespace: ""
+      group: SEATA_GROUP
+      dataId: seataServer.properties
+  service:
+    vgroup-mapping:
+      default_tx_group: default
 ```
+
+> 源码配置还带有 Nacos 开发凭据默认值，生产部署必须通过外部安全配置覆盖。这里不复制实际默认值，避免形成可直接使用的弱凭据示例。
 
 ### 2.2 业务服务需要做的
 
 **大多数场景下业务服务不需要额外配置 Seata**——只要：
 
 1. 引入 `px-seata-spring-boot-starter` 依赖
-2. 已正确配置 `px.nacos.*`（Nacos 地址/namespace）
-3. 部署了 Seata Server 并在 Nacos 注册
+2. 已正确配置 `px.nacos.*`（Nacos 地址）
+3. 部署了与 `default_tx_group` / `SEATA_GROUP` 对应的 Seata Server
 
-即可使用 `@GlobalTransactional`。如需覆盖内置配置（例如事务组名不同、切换 Seata Server 集群等），在 Nacos 的 `{appName}.yml` 中显式声明对应项即可，同名配置会覆盖 `seata-default.yml`。
+即可使用 `@GlobalTransactional`。当前内置 namespace 为空、group 为 `SEATA_GROUP`；若实际环境不同，业务服务必须显式覆盖并验证启动时最终生效值。由于 `@PropertySource` 与外部配置源的加载顺序会影响优先级，不能只凭同名键假设覆盖成功。
 
 ---
 

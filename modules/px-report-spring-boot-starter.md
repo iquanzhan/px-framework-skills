@@ -106,16 +106,17 @@ export FONT_PATH=/usr/share/fonts/chinese
 
 ---
 
-## 四、ImageUtil — 图片处理
+## 四、ImageUtil — 图片转 Base64
 
-提供图片压缩、格式转换等基础图像处理能力：
+当前 `ImageUtil` 只提供读取图片文件并转换为 Base64 字符串的能力：
 
 ```java
 import com.zdpx.pxframework.report.ImageUtil;
 
-// 示例：图片压缩
-ImageUtil.compress(sourceImagePath, targetImagePath, quality);
+String imageBase64 = ImageUtil.getImageBase64Str(sourceImagePath);
 ```
+
+当前版本**不提供**图片压缩、裁剪或格式转换 API；不要根据类名推断并调用 `ImageUtil.compress(...)`。需要图片处理时由业务模块显式选择并封装对应实现。
 
 ---
 
