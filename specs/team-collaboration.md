@@ -42,3 +42,23 @@ public class UserProfileController {
 ```
 
 注释应解释代码无法直接表达的职责或约束，不复述类名、方法名和实现步骤。
+
+## 6.3 测试与交付检查
+
+- 新增测试使用 JUnit Jupiter；公共 starter 至少验证配置绑定、条件装配和核心扩展点，业务代码优先验证状态流转与失败语义。
+- 是否执行 Maven、启动服务或依赖安装以用户授权和项目规则为准；未执行时明确说明未验证项，不用推测代替结果。
+- 提交前确认代码已格式化、import 已清理，无调试代码、无无用依赖、无新增诊断错误。
+- 检查 Spring Boot 3 基线：Java release 17、Jakarta API、OpenAPI 3、`@ConfigurationProperties`、`AutoConfiguration.imports`。
+- 检查分层：Controller 接入、Service 业务与事务、Mapper 数据访问、Entity 持久化、Form/DTO/VO 契约边界清晰。
+- 检查事务与数据：事务声明 `rollbackFor = Exception.class`；批量与状态写入有业务范围；复杂查询进入 XML；分页有稳定排序。
+- 涉及表结构或初始化数据时，确认 MySQL、DM、SQLite 脚本均已同步，且方言差异不改变业务语义。
+
+## 6.4 完成清单
+
+- [ ] 变更与需求直接相关，无顺手重构或无用抽象
+- [ ] 新增测试使用 JUnit Jupiter，或已说明未补测试的客观原因
+- [ ] 未混用 Controller、Service、Mapper、Entity 与接口模型职责
+- [ ] Java、Jakarta、OpenAPI 3 与 starter 自动装配符合当前基线
+- [ ] 事务、状态流转、稳定分页和批量操作边界已核对
+- [ ] 数据库变更已同步三种方言脚本
+- [ ] 已运行获准的检查，失败项与未验证项均已如实记录

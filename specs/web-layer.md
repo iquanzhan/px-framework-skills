@@ -15,6 +15,10 @@
 4. **`@OperateLog` 只加在 Controller 方法上**，普通查询接口不加（除需审计的敏感查询）
 5. **`@Tag(name)` 与 `@OperateLog(module)` 语义一致**，不写 `module` 时自动读取 `@Tag(name)`
 6. **无数据返回统一** `Result<Boolean>` + `return Result.success(true);`
+7. OpenAPI 3 描述业务语义；对外接口说明关键状态变化、权限、幂等性和失败语义，上传/下载/批量操作说明输入限制
+8. Feign 请求使用 Form/DTO，响应使用 VO/DTO；API 模块不包含数据库、缓存或事务实现
+9. Fallback 只表达降级，保留服务名、接口名、业务主键和异常摘要；不得返回“成功但数据不完整”的结果
+10. Controller 不直接拼装复杂查询或处理业务状态转换，统一下沉 Service
 
 ## 3.2 RESTful 路径规范
 
@@ -229,7 +233,15 @@ public Result<Boolean> batchDelete(@RequestBody @Valid ValidateList<String> ids)
 
 `ValidateList` 内置 `@NotEmpty(message="请求的数据不能为空")`，空集合会自动触发校验失败。
 
-## 3.9 接口层检查清单
+## 3.9 Feign 契约与 Fallback
+
+- `px-api-*` 只放 `@FeignClient`、Form/DTO/VO、共享枚举和 Fallback；业务编排、数据库访问、缓存和事务留在服务实现模块。
+- `contextId` 全局唯一，路径表达稳定业务能力，不绑定 Mapper 方法或表名。
+- 调用当前框架安全链路时遵守 `Authentication` Header 与 `SecurityConstant.FROM_SOURCE` 约定，详细规则加载 OpenFeign 与 Security 组件文档。
+- Fallback 记录可定位上下文并返回明确失败/降级语义；不能吞掉关键异常，也不能构造“成功但缺字段”的业务对象。
+- 上传、下载和大对象调用明确 `consumes`、大小限制、超时与失败处理，不在 Fallback 中返回空文件冒充成功。
+
+## 3.10 接口层检查清单
 
 - [ ] 操作接口是否加了 `@RequiresPermissions`
 - [ ] 操作接口（增删改/导出/导入）是否加了 `@OperateLog`

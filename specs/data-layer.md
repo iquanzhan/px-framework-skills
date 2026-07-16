@@ -15,6 +15,9 @@
 4. **Service 不返回 Web 层 `Result`**；纯命令返回 `void`，需要反馈时返回 ID、Vo 或明确业务结果，错误统一 `throw new GlobalException(...)`
 5. 通用时间/排序条件可由 `QueryWrapper` 承载，业务字段条件使用 `wrapper.lambda()` 或 `LambdaQueryWrapper`（见 [命名与代码 2.6](./naming-and-code.md#26-数据查询规范)）
 6. 跨 Service 调用禁止传递 `Wrapper`（见 [命名与代码 2.6](./naming-and-code.md#26-数据查询规范)）
+7. 分页查询必须提供稳定排序；复杂统计、聚合、联表查询进入 `resources/mapping/*.xml`，不在 Java 层堆叠 Wrapper
+8. 批量更新/删除必须包含明确业务范围；状态更新先校验允许的状态流转
+9. 表结构或初始化数据变更同步维护 MySQL、DM、SQLite 三种方言脚本，保持字段、索引、默认值、约束和数据语义等价
 
 ## 4.2 Entity 模板
 
@@ -141,7 +144,24 @@ public class XxxServiceImpl extends ServiceImpl<XxxMapper, XxxEntity> implements
 - **禁止存储过程**（难调试、无移植性）
 - **必备字段**：`ID`、`CREATE_TIME`、`UPDATE_TIME`、`DELETE_STATUS`、`CREATOR`、`EDITOR`
 
-## 4.7 错误码规范
+## 4.7 多数据库脚本同步
+
+涉及表、字段、索引、约束、默认值、注释或初始化数据时，同步维护目标模块 `src/main/resources/sql` 下的三种方言：
+
+```text
+sql/
+├── mysql/database.sql
+├── dm/database.sql
+└── sqlite/database.sql
+```
+
+- 三方脚本的表集合、字段顺序、默认值、空值约束、主键/唯一索引语义和初始化数据保持一致。
+- 方言差异只体现在类型、注释、自增、时间函数和标识符语法，不改变业务含义。
+- DM 脚本不使用 MySQL 的反引号、`ENGINE`、`CHARSET`；SQLite 脚本不使用 `COMMENT ON`、`ENGINE`、`CHARSET`。
+- Entity、Mapper、XML 或 Service 开始依赖新字段/表时，SQL 同步是同一项变更的一部分，不能只改 Java。
+- 删除字段或改变字段语义前先确认存量数据处理路径；初始化数据保持主键、父子关系、排序和权限编码一致。
+
+## 4.8 错误码规范
 
 - 错误码 = **来源字母前缀（1位）+ 五位数字编号**，共 6 位
 - 来源前缀：`A`=用户侧异常，`B`=系统侧异常，`C`=第三方异常
@@ -159,14 +179,15 @@ public class {Module}CodeMsg extends CodeMsg {
 }
 ```
 
-## 4.8 数据层检查清单
+## 4.9 数据层检查清单
 
 - [ ] Entity 继承 `BaseEntity`，无多余的 `id`/`createTime` 等字段
 - [ ] 每张表的 DDL 中有 `delete_status TINYINT NOT NULL DEFAULT 0`
 - [ ] 建表时表名/字段名为大写单数名词，无物理外键、无存储过程
-- [ ] Mapper 含 `@Mapper` 注解
+- [ ] Mapper 含 `@Mapper` 注解；复杂统计、聚合或联表查询位于 `resources/mapping/`
 - [ ] Service 操作方法加了 `@Transactional(rollbackFor = Exception.class)`
-- [ ] 条件查询全部使用 `LambdaQueryWrapper`
-- [ ] 跨 Service 查询没有传递 `Wrapper`，而是调用对方封装的查询方法
+- [ ] 业务字段条件使用 Lambda 列引用，跨 Service 查询没有传递 `Wrapper`
+- [ ] 分页查询有稳定排序；批量写入和状态变更有明确业务范围与状态机校验
 - [ ] 错误码编号段在项目内唯一，不与其他模块冲突
-- [ ] 如需数据权限，Entity 继承 `BasePermissionEntity` 并在启动类注册规则
+- [ ] 如需数据权限，Entity 继承 `BasePermissionEntity` 并注册数据权限规则
+- [ ] 数据结构/初始化数据变更已同步 MySQL、DM、SQLite，三方业务语义一致

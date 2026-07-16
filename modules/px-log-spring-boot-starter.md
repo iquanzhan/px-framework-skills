@@ -186,10 +186,65 @@ public class CustomOperateLogService implements OperateLogFrameworkService {
 
 ---
 
-## 九、注意事项
+## 九、数据变更审计
 
-- **注解只加在 Controller 方法上**：Service 层无 HTTP 上下文，不支持 `@OperateLog`
-- **查询接口不建议加日志**：`GET` 操作日志量极大，只在必要时开启（如敏感数据查询审计）
+操作日志记录接口调用行为；数据审计记录 Service 写操作前后的对象状态。两者职责不同，可以同时使用：
+
+```java
+@Override
+@AuditLog(keyField = "id", remark = "修改部门")
+@Transactional(rollbackFor = Exception.class)
+public void updateDepartment(DepartmentForm form) {
+    DepartmentEntity entity = getById(form.getId());
+    // 校验并更新
+}
+```
+
+### 9.1 `@AuditLog` 约束
+
+| 属性 | 默认值 | 当前行为 |
+| --- | --- | --- |
+| `module` | 空 | 空时读取 `spring.application.name` |
+| `keyField` | `id` | 以方法第一个参数为 SpEL 根对象解析业务 ID；直接 ID 使用 `#root` |
+| `remark` | 空 | 当前按普通字符串写入，不执行 SpEL |
+| `snapshotMethod` | `getById` | 在目标 Service 上查找同名、单参数 public 方法并以字符串业务 ID 调用 |
+
+- 注解标在 Service 实现类的 public 变更方法，保证 AOP 与快照方法可访问。
+- 新增操作若 ID 在保存后回填到第一个参数，切面会在执行后再次解析；如果 ID 不在第一个参数中，需调整命令对象或审计策略。
+- 快照方法抛 `GlobalException` 时视为快照不可用，适配新增前和删除后的“数据不存在”；其他快照异常记录 warn，不阻断主业务。
+- before/after 均为空时跳过落库；仅 UPDATE 计算字段 Diff。
+
+### 9.2 脱敏与 Diff
+
+敏感字段使用 `@AuditMask`：
+
+```java
+@AuditMask
+private String password;
+```
+
+审计 JSON 将字段值掩码，Diff 跳过该字段。Diff 是字段级浅比较：集合与嵌套对象不会递归生成元素级差异；聚合对象需要自定义稳定、有序的快照方法。
+
+### 9.3 配置与持久化 SPI
+
+```yaml
+px:
+  logging:
+    audit:
+      enabled: true
+```
+
+`px.logging.audit.enabled` 默认 true。默认 `AuditLogFrameworkServiceImpl` 通过 `RemoteAuditLogService` 异步投递到 `px-system`；它在线程中恢复 `LoginUser`，并在 `finally` 清理 `SecurityContextHolder`。
+
+自定义持久化只需声明 `AuditLogPersistService` Bean，默认实现会因 `@ConditionalOnMissingBean` 退让。自定义异步实现同样必须显式传递并清理认证上下文，失败处理不得反向影响主事务。
+
+---
+
+## 十、注意事项
+
+- **操作日志标在 Controller**：Service 层不使用 `@OperateLog`
+- **数据审计标在 Service**：变更方法使用 `@AuditLog`，快照方法需为可访问的单参数方法
+- **查询接口不建议加操作日志**：`GET` 日志量极大，只在必要时开启
 - **文件导出关闭响应记录**：`logResultData = false`，避免将文件流序列化到日志
-- **日志异步推送**：日志采集和推送均为异步，不影响接口响应时间；推送失败不会影响主业务
-- **默认依赖 `px-system`**：框架默认实现通过 Feign 调用 `px-system` 的 `RemoteOperateLogService` 存储日志；若未部署 `px-system`，按八所述自定义实现【或设置 `px.logging.operator-log.enabled=false` 关闭】
+- **日志异步推送**：推送失败不影响主业务；必须保留可观测日志并清理线程上下文
+- **默认依赖 `px-system`**：未部署系统服务时提供自定义持久化实现，或关闭对应日志能力

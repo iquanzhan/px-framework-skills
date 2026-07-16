@@ -71,16 +71,17 @@ px:
 ```yaml
 # 所有服务共享的配置（放在 Nacos nacos-common.yml 中）
 spring:
-  redis:
-    host: redis-server
-    port: 6379
-    password: ""
-    database: 0
+  data:
+    redis:
+      host: ${REDIS_IP}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      database: ${REDIS_DATABASE:0}
 
 px:
   security:
     must-login: true
-    door-token: ${DOOR_TOKEN:changeme}
+    door-token: ${SECURITY_DOOR_TOKEN}
 
 management:
   endpoints:

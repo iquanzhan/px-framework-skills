@@ -21,15 +21,16 @@
 spring:
   application:
     name: xxx-service   # 必须：用于生成 Redis Key 前缀 zdpx:{name}:
-  redis:
-    host: localhost
-    port: 6379
-    password: ""
-    database: 0
-    timeout: 3000ms
+  data:
+    redis:
+      host: ${REDIS_IP}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      database: ${REDIS_DATABASE:0}
+      timeout: 3000ms
 ```
 
-> Redisson 自动读取 `spring.redis.*` 配置，**无需额外配置**。
+> Redisson 与 `RedisService` 读取 Spring Boot 3 的 `spring.data.redis.*` 配置，**无需额外配置**。
 
 ---
 

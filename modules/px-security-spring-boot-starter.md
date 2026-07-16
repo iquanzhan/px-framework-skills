@@ -47,7 +47,7 @@ px:
 | `Bearer ` 前缀 | 当前 `SecurityUtil.replaceTokenPrefix()` 不会移除 |
 | 内部调用来源 | Header `from-source`，值为 `inner` |
 
-> 前端、Swagger 和 Feign 必须遵守同一协议。除非先修改框架源码并完成兼容迁移，否则不得把 Header 擅自改为 `Authorization`，也不得默认拼接 `Bearer `。
+> 前端、Swagger 和 Feign 必须遵守同一协议。除非先修改框架源码并同步更新所有调用方，否则不得把 Header 擅自改为 `Authorization`，也不得默认拼接 `Bearer `。
 
 ---
 

@@ -10,10 +10,14 @@
 ## 1.1 强制规则
 
 - 父子 Maven 工程结构：父工程 + 业务模块 + api lib 模块（跨服务调用时）
+- 当前开发基线为 px-framework `1.1.0-spring-boot3`、Java release 17、Spring Boot 3.4.4；更高版本 JDK 可运行构建，但默认不提高目标字节码版本
 - 子工程 pom.xml 引入的 jar **一律不写 `<version>`**，由父工程 `dependencyManagement`（px-dependencies BOM）统一管理版本号
 - 新增 jar 前先查询父工程 `<dependencies>` 和 `<dependencyManagement>` 是否已引入；若未管理则先到根工程 `properties` 加版本号再加 `dependencyManagement`
 - `spring.application.name` **全局唯一**（决定 Nacos 注册名、配置文件加载名、Redis Key 前缀）
 - 启动类 **无需**手动添加 `@EnableDiscoveryClient` 和 `@EnableFeignClients`：前者由 Spring Cloud 自动激活；后者已在 `OpenFeignAutoConfiguration` 中声明（默认扫描 `com.zdpx.*.*.*.api` 包）
+- API 模块只承载跨服务契约；只有实际声明 `@FeignClient` 的 API 子模块引入 OpenFeign，API 父模块不兜底引入
+- 公共 starter 只暴露自身职责依赖；自动配置类使用 `@AutoConfiguration` 并登记到 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`
+- starter 配置使用 `@ConfigurationProperties`，由 `@EnableConfigurationProperties` 或项目现有 Boot 3 注册方式纳入容器；测试使用 JUnit Jupiter
 
 ## 1.2 包名规范
 
@@ -50,8 +54,9 @@
 <packaging>pom</packaging>
 
 <properties>
-    <pxframework.version>1.0.0</pxframework.version>
+    <pxframework.version>1.1.0-spring-boot3</pxframework.version>
     <java.version>17</java.version>
+    <maven.compiler.release>17</maven.compiler.release>
 </properties>
 
 <dependencyManagement>
@@ -230,12 +235,15 @@ public class {Module}Application {
 ## 1.9 项目结构检查清单
 
 - [ ] 父工程 `groupId` 为 `com.zdpx.project.{project}`，`packaging` 为 `pom`
-- [ ] 父工程引入 `px-dependencies` BOM 管理版本
+- [ ] 父工程引入 `px-dependencies:1.1.0-spring-boot3` BOM 管理版本
+- [ ] Java 编译 release 为 17；新增测试使用 JUnit Jupiter
 - [ ] 微服务主包名为 `com.zdpx.project.{module}`
 - [ ] 启动类未重复添加 `@EnableDiscoveryClient` / `@EnableFeignClients`；其他注解均有明确业务用途
 - [ ] `<properties>` 中定义了 `<start-class>`，指向正确的启动类全限定名
-- [ ] `build` 包含 `spring-boot-maven-plugin`（`repackage`）和 `classfinal-maven-plugin`
+- [ ] build 包含 `spring-boot-maven-plugin`（`repackage`）和 `classfinal-maven-plugin`
 - [ ] `classfinal` 的 `excludes` 包含 `org.spring,io.seata,com.alibaba`
 - [ ] 项目根目录含 `lombok.config` 和完整 `.gitignore`
 - [ ] `src` 同级有 `pdm/` 文件夹管理 PowerDesigner 建模文件
 - [ ] 子工程 pom 依赖未写 `<version>`
+- [ ] API 父子模块依赖边界正确，公共 starter 未反向依赖业务模块
+- [ ] 新增 starter 自动配置已登记到 `AutoConfiguration.imports`，配置属性已注册

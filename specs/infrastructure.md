@@ -129,10 +129,20 @@ px:
 > - Druid 监控界面：`http://ip:port/druid/`
 > - Swagger 文档：`http://ip:port/doc.html`
 
-## 5.5 基础设施检查清单
+## 5.5 本地开发与管理端点
+
+- 本地环境至少确认 JDK 17、Maven、Nacos、Redis 与目标数据库版本满足目标项目 POM 和部署清单；具体中间件版本以项目实际依赖为准，不从历史文档复制。
+- 服务启动顺序按依赖关系组织：先 Nacos/数据库/Redis 等基础设施，再认证与网关，再启动业务服务；单服务排查时只启动其真实依赖。
+- Spring Boot Admin 客户端通过 `spring-boot-admin-starter-client` 与 Actuator 接入，不视为 px starter。
+- 生产环境不暴露全部 Actuator 端点；按监控需求列出允许项，并通过网络边界与认证保护管理端点。`env`、`configprops`、日志下载等敏感端点不得公网开放。
+- Nacos、Redis、Seata 的配置键、默认值与版本行为以对应组件文档和当前源码为准。
+
+## 5.6 基础设施检查清单
 
 - [ ] `spring.application.name` 全局唯一
 - [ ] `bootstrap.yml` 中无数据源/Redis 等业务配置
 - [ ] Nacos namespace 填写的是 ID 而非名称字符串
 - [ ] 生产环境 `px.swagger.enabled: false`
 - [ ] 敏感配置使用无默认值环境变量注入（`${ENV_VAR}`）
+- [ ] 管理端点按需暴露并受网络/认证保护，未在生产开放全部 Actuator 端点
+- [ ] Nacos、Redis、Seata 配置与当前组件文档和源码一致
